@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "896058213710",
+    "project_id": "random-bytes-finals-project",
+    "storage_bucket": "random-bytes-finals-project.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:896058213710:android:3baaddb386b645d7218a1f",
+        "android_client_info": {
+          "package_name": "com.example.random_bytes_app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyACJmr9Fe7kwK8X1QgHLjFVtRfvsiPkmhU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
