@@ -3,11 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'database_service.dart';
-import 'dashboard_screen.dart';
-import 'admin_page.dart';
-import 'register_screen.dart';
-import 'forgot_password_screen.dart';
+import 'package:random_bytes_app/screens/admin_page.dart';
+import 'package:random_bytes_app/screens/dashboard_screen.dart';
+import 'package:random_bytes_app/screens/forgot_password_screen.dart';
+import 'package:random_bytes_app/screens/register_screen.dart';
+import 'package:random_bytes_app/services/database_service.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});

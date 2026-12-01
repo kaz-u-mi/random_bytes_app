@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'profile_screen.dart' as profile;
-import 'item_list_screen.dart';
-import 'checkout_screen.dart' as checkout;
-import 'models.dart';
-import 'database_service.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:random_bytes_app/models/models.dart';
+import 'package:random_bytes_app/screens/checkout_screen.dart' as checkout;
+import 'package:random_bytes_app/screens/item_list_screen.dart';
+import 'package:random_bytes_app/screens/my_orders_screen.dart';
+import 'package:random_bytes_app/screens/profile_screen.dart' as profile;
+import 'package:random_bytes_app/services/database_service.dart';
 
 const Color softPink = Color(0xFFFDE2E4);
 const Color backgroundGray = Color(0xFFF8F9FA);
@@ -248,6 +249,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   completedOrders: DatabaseService.orders,
                 ),
               ),
+            );
+          }),
+          _drawerTile(Icons.receipt_long_outlined, "My Orders", () {
+            Navigator.pop(context);
+            Navigator.push(
+              context,
+              MaterialPageRoute(builder: (context) => const MyOrdersScreen()),
             );
           }),
           const Spacer(),

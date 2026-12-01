@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'checkout_screen.dart';
-import 'models.dart';
-import 'database_service.dart';
+import 'package:random_bytes_app/models/models.dart';
+import 'package:random_bytes_app/screens/checkout_screen.dart';
+import 'package:random_bytes_app/services/database_service.dart';
 
 class ItemListScreen extends StatefulWidget {
   final String title;

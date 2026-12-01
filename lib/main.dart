@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:concentric_transition/concentric_transition.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'dashboard_screen.dart';
-import 'admin_page.dart';
-import 'login_screen.dart';
 import 'package:firebase_core/firebase_core.dart';
-import 'firebase_options.dart';
+import 'package:random_bytes_app/firebase_options.dart';
+import 'package:random_bytes_app/screens/admin_page.dart';
+import 'package:random_bytes_app/screens/dashboard_screen.dart';
+import 'package:random_bytes_app/screens/login_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
