@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:random_bytes_app/models/models.dart';
 import 'package:random_bytes_app/screens/simulated_payment_screen.dart';

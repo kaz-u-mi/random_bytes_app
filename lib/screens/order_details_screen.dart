@@ -123,7 +123,7 @@ class OrderDetailsScreen extends StatelessWidget {
                     Text(order.items, style: GoogleFonts.poppins())
                   else
                     ...order.itemsList.map(
-                      (item) => Container(
+                          (item) => Container(
                         margin: const EdgeInsets.only(bottom: 10),
                         padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(
@@ -227,10 +227,12 @@ class OrderDetailsScreen extends StatelessWidget {
       context: context,
       builder: (context) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text('CANCEL ORDER?',
-            style: GoogleFonts.pressStart2p(fontSize: 10)),
+        title: Text(
+          'CANCEL ORDER?',
+          style: GoogleFonts.pressStart2p(fontSize: 10),
+        ),
         content: Text(
-          'This uses the DFA transition:\nOrder Placed → Cancelled',
+          'This will mark the order as Cancelled.',
           style: GoogleFonts.poppins(),
         ),
         actions: [
@@ -240,8 +242,10 @@ class OrderDetailsScreen extends StatelessWidget {
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Cancel Order',
-                style: TextStyle(color: Colors.redAccent)),
+            child: const Text(
+              'Cancel Order',
+              style: TextStyle(color: Colors.redAccent),
+            ),
           ),
         ],
       ),
