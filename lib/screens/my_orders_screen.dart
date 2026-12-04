@@ -30,53 +30,53 @@ class MyOrdersScreen extends StatelessWidget {
       ),
       body: uid == null
           ? Center(
-              child: Text(
-                'Please log in to view your orders.',
-                style: GoogleFonts.poppins(),
-              ),
-            )
+        child: Text(
+          'Please log in to view your orders.',
+          style: GoogleFonts.poppins(),
+        ),
+      )
           : StreamBuilder<List<AppOrder>>(
-              stream: DatabaseService.streamUserOrders(uid),
-              builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.waiting) {
-                  return const Center(
-                    child: CircularProgressIndicator(color: kPrimaryPurple),
-                  );
-                }
+        stream: DatabaseService.streamUserOrders(uid),
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(
+              child: CircularProgressIndicator(color: kPrimaryPurple),
+            );
+          }
 
-                final orders = snapshot.data ?? [];
-                if (orders.isEmpty) {
-                  return Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Icon(Icons.receipt_long_outlined,
-                            size: 56, color: Colors.black26),
-                        const SizedBox(height: 12),
-                        Text(
-                          'No orders yet.',
-                          style: GoogleFonts.poppins(color: Colors.black45),
-                        ),
-                      ],
-                    ),
-                  );
-                }
-
-                return Center(
-                  child: Container(
-                    constraints: const BoxConstraints(maxWidth: 800),
-                    child: ListView.builder(
-                      padding: const EdgeInsets.all(20),
-                      itemCount: orders.length,
-                      itemBuilder: (context, index) {
-                        final order = orders[index];
-                        return _OrderCard(order: order);
-                      },
-                    ),
+          final orders = snapshot.data ?? [];
+          if (orders.isEmpty) {
+            return Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(Icons.receipt_long_outlined,
+                      size: 56, color: Colors.black26),
+                  const SizedBox(height: 12),
+                  Text(
+                    'No orders yet.',
+                    style: GoogleFonts.poppins(color: Colors.black45),
                   ),
-                );
-              },
+                ],
+              ),
+            );
+          }
+
+          return Center(
+            child: Container(
+              constraints: const BoxConstraints(maxWidth: 800),
+              child: ListView.builder(
+                padding: const EdgeInsets.all(20),
+                itemCount: orders.length,
+                itemBuilder: (context, index) {
+                  final order = orders[index];
+                  return _OrderCard(order: order);
+                },
+              ),
             ),
+          );
+        },
+      ),
     );
   }
 }
@@ -114,7 +114,7 @@ class _OrderCard extends StatelessWidget {
                 children: [
                   Expanded(
                     child: Text(
-                      'Order #${order.id}',
+                      '${order.queueLabel}  •  Order #${order.id}',
                       style: GoogleFonts.poppins(
                         fontWeight: FontWeight.bold,
                         fontSize: 15,

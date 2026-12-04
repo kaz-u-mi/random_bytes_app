@@ -10,6 +10,9 @@ class Product {
   final String dateAdded;
   final String imageUrl;
 
+  /// Seller's manual switch: true = "Available", false = "Sold".
+  final bool isAvailable;
+
   Product({
     required this.name,
     required this.sku,
@@ -21,7 +24,17 @@ class Product {
     required this.supplier,
     required this.dateAdded,
     required this.imageUrl,
+    this.isAvailable = true,
   });
+
+  /// Can be ordered: the seller marked it Available AND there is stock left.
+  bool get canOrder => isAvailable && stock > 0;
+
+  /// Label shown to users: "Available" or "Sold".
+  String get availabilityLabel => canOrder ? 'Available' : 'Sold';
+
+  /// Price actually charged (discounted price if set, else base price).
+  double get price => discountedPrice > 0 ? discountedPrice : basePrice;
 
   Map<String, dynamic> toMap() {
     return {
@@ -35,23 +48,86 @@ class Product {
       'supplier': supplier,
       'dateAdded': dateAdded,
       'imageUrl': imageUrl,
+      'isAvailable': isAvailable,
     };
   }
 
   factory Product.fromMap(Map<String, dynamic> map) {
     return Product(
-      name: map['name'] ?? '',
-      sku: map['sku'] ?? '',
-      category: map['category'] ?? '',
-      basePrice: (map['basePrice'] ?? 0.0).toDouble(),
-      discountedPrice: (map['discountedPrice'] ?? 0.0).toDouble(),
-      stock: map['stock'] ?? 0,
-      description: map['description'] ?? '',
-      supplier: map['supplier'] ?? '',
-      dateAdded: map['dateAdded'] ?? '',
-      imageUrl: map['imageUrl'] ?? '',
+      name: (map['name'] ?? '').toString(),
+      sku: (map['sku'] ?? '').toString(),
+      category: (map['category'] ?? '').toString(),
+      basePrice: ((map['basePrice'] ?? 0) as num).toDouble(),
+      discountedPrice: ((map['discountedPrice'] ?? 0) as num).toDouble(),
+      stock: ((map['stock'] ?? 0) as num).toInt(),
+      description: (map['description'] ?? '').toString(),
+      supplier: (map['supplier'] ?? '').toString(),
+      dateAdded: (map['dateAdded'] ?? '').toString(),
+      imageUrl: (map['imageUrl'] ?? '').toString(),
+      isAvailable: map['isAvailable'] != false,
     );
   }
+}
+
+/// One line in the shopping cart.
+class CartItem {
+  final String sku;
+  final String name;
+  final double unitPrice;
+  int quantity;
+
+  CartItem({
+    required this.sku,
+    required this.name,
+    required this.unitPrice,
+    this.quantity = 1,
+  });
+
+  double get lineTotal => unitPrice * quantity;
+
+  factory CartItem.fromProduct(Product p) =>
+      CartItem(sku: p.sku, name: p.name, unitPrice: p.price);
+}
+
+/// The shared cart. Adding the same product twice increases its quantity.
+class Cart {
+  final List<CartItem> items = [];
+
+  bool get isEmpty => items.isEmpty;
+  bool get isNotEmpty => items.isNotEmpty;
+  int get totalQuantity => items.fold(0, (sum, i) => sum + i.quantity);
+  double get total => items.fold(0.0, (sum, i) => sum + i.lineTotal);
+
+  int quantityOf(String sku) {
+    for (final i in items) {
+      if (i.sku == sku) return i.quantity;
+    }
+    return 0;
+  }
+
+  void add(Product p) {
+    for (final i in items) {
+      if (i.sku == p.sku) {
+        i.quantity++;
+        return;
+      }
+    }
+    items.add(CartItem.fromProduct(p));
+  }
+
+  void decrease(String sku) {
+    final index = items.indexWhere((i) => i.sku == sku);
+    if (index == -1) return;
+    if (items[index].quantity > 1) {
+      items[index].quantity--;
+    } else {
+      items.removeAt(index);
+    }
+  }
+
+  void remove(String sku) => items.removeWhere((i) => i.sku == sku);
+
+  void clear() => items.clear();
 }
 
 /// Order status states for the DFA tracker.
@@ -82,11 +158,17 @@ class OrderStatus {
 }
 
 class PaymentMethod {
-  static const String gcash = 'GCash';
-  static const String qrPh = 'QR Ph';
   static const String cash = 'Cash';
+  static const String gcash = 'GCash';
+  static const String maya = 'Maya';
 
-  static const List<String> all = [gcash, qrPh, cash];
+  /// Old value kept only so older orders still display correctly.
+  static const String qrPh = 'QR Ph';
+
+  static const List<String> all = [cash, gcash, maya];
+
+  /// E-wallets need a manual reference number (verified by the seller).
+  static bool isEWallet(String method) => method == gcash || method == maya;
 }
 
 class PaymentStatus {
@@ -99,7 +181,7 @@ class PaymentStatus {
 
 /// One entry in the order's Automata transition timeline.
 class StatusTransitionLog {
-  final String machine; // 'order' | 'payment'
+  final String machine; // 'checkout' | 'order' | 'payment'
   final String from;
   final String to;
   final String action;
@@ -172,10 +254,10 @@ class OrderItem {
 
   factory OrderItem.fromMap(Map<String, dynamic> map) {
     return OrderItem(
-      name: map['name'] ?? '',
-      quantity: map['quantity'] ?? 1,
-      unitPrice: (map['unitPrice'] ?? 0).toDouble(),
-      sku: map['sku'] ?? '',
+      name: (map['name'] ?? '').toString(),
+      quantity: ((map['quantity'] ?? 1) as num).toInt(),
+      unitPrice: ((map['unitPrice'] ?? 0) as num).toDouble(),
+      sku: (map['sku'] ?? '').toString(),
     );
   }
 }
@@ -196,9 +278,19 @@ class AppOrder {
   final double totalAmount;
   final List<StatusTransitionLog> transitionLog;
 
+  /// Manual e-wallet reference number (GCash / Maya). Empty for cash.
+  final String referenceNumber;
+
+  /// Daily queue number shown on the Digital Order Ticket (resets every day).
+  final int queueNumber;
+
   /// Legacy alias for older call sites.
   String get status => orderStatus;
   set status(String value) => orderStatus = value;
+
+  /// Queue number formatted for display, e.g. "Q-007".
+  String get queueLabel =>
+      queueNumber > 0 ? 'Q-${queueNumber.toString().padLeft(3, '0')}' : '—';
 
   AppOrder({
     required this.id,
@@ -215,6 +307,8 @@ class AppOrder {
     this.createdAt,
     this.totalAmount = 0,
     this.transitionLog = const [],
+    this.referenceNumber = '',
+    this.queueNumber = 0,
   });
 
   Map<String, dynamic> toMap() {
@@ -231,9 +325,12 @@ class AppOrder {
       'course': course,
       'paymentMethod': paymentMethod,
       'paymentStatus': paymentStatus,
+      'referenceNumber': referenceNumber,
+      'queueNumber': queueNumber,
       'orderStatus': orderStatus,
       'status': orderStatus,
-      'createdAt': createdAt?.toIso8601String() ?? DateTime.now().toIso8601String(),
+      'createdAt':
+      createdAt?.toIso8601String() ?? DateTime.now().toIso8601String(),
       'transitionLog': transitionLog.map((e) => e.toMap()).toList(),
     };
   }
@@ -259,12 +356,14 @@ class AppOrder {
       ];
     }
 
-    final legacyStatus = (map['orderStatus'] ?? map['status'] ?? OrderStatus.orderPlaced).toString();
+    final legacyStatus =
+    (map['orderStatus'] ?? map['status'] ?? OrderStatus.orderPlaced)
+        .toString();
     final normalizedStatus = _normalizeOrderStatus(legacyStatus);
 
     final customer = (map['customer'] ?? map['customerName'] ?? '').toString();
     final totalDisplay = map['total']?.toString() ?? '';
-    final amount = map['totalAmount'] != null
+    final amount = map['totalAmount'] is num
         ? (map['totalAmount'] as num).toDouble()
         : _parseMoney(totalDisplay);
 
@@ -304,6 +403,10 @@ class AppOrder {
       createdAt: createdAt,
       totalAmount: amount,
       transitionLog: logs,
+      referenceNumber: (map['referenceNumber'] ?? '').toString(),
+      queueNumber: map['queueNumber'] is num
+          ? (map['queueNumber'] as num).toInt()
+          : 0,
     );
   }
 
@@ -320,11 +423,8 @@ class AppOrder {
 
   static double _parseMoney(dynamic value) {
     if (value is num) return value.toDouble();
-    final cleaned = value
-        .toString()
-        .replaceAll('₱', '')
-        .replaceAll(',', '')
-        .trim();
+    final cleaned =
+    value.toString().replaceAll('₱', '').replaceAll(',', '').trim();
     return double.tryParse(cleaned) ?? 0;
   }
 }

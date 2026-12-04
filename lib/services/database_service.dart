@@ -140,27 +140,44 @@ class DatabaseService {
     }
   }
 
-  static Future<void> reduceStock(String sku, int quantityOrdered) async {
+  static Stream<List<Product>> streamProducts() {
+    return _db.collection('products').snapshots().map((snapshot) => snapshot
+        .docs
+        .map((doc) => Product.fromMap(doc.data()))
+        .toList());
+  }
+
+  /// Seller marks an item as "Available" (true) or "Sold" (false).
+  static Future<String?> setProductAvailability(
+      String sku, bool isAvailable) async {
     try {
-      final docRef = _db.collection('products').doc(sku);
-
-      await _db.runTransaction((transaction) async {
-        final snapshot = await transaction.get(docRef);
-
-        if (snapshot.exists) {
-          int currentStock = snapshot.data()?['stock'] ?? 0;
-          int newStock = currentStock - quantityOrdered;
-
-          if (newStock >= 0) {
-            transaction.update(docRef, {'stock': newStock});
-          } else {
-            throw Exception("Out of stock!");
-          }
-        }
-      });
+      await _db
+          .collection('products')
+          .doc(sku)
+          .update({'isAvailable': isAvailable});
+      return null;
     } catch (e) {
-      print("Error updating stock: $e");
+      print("Error updating availability: $e");
+      return e.toString();
     }
+  }
+
+  /// Returns the names of cart items that can no longer be ordered
+  /// (marked Sold, deleted, or not enough stock).
+  static Future<List<String>> findSoldItems(Cart cart) async {
+    final sold = <String>[];
+    for (final item in cart.items) {
+      final doc = await _db.collection('products').doc(item.sku).get();
+      if (!doc.exists) {
+        sold.add(item.name);
+        continue;
+      }
+      final product = Product.fromMap(doc.data()!);
+      if (!product.canOrder || product.stock < item.quantity) {
+        sold.add(item.name);
+      }
+    }
+    return sold;
   }
 
   static Future<void> updateProduct(Product product) async {
@@ -285,45 +302,150 @@ class DatabaseService {
     });
   }
 
-  static Future<void> placeOrder(AppOrder order) async {
-    try {
-      String? uid = _auth.currentUser?.uid;
-      final actor = _actorLabel();
-      final now = DateTime.now().toIso8601String();
+  static String _todayKey(DateTime now) =>
+      '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
 
-      final seedLogs = <StatusTransitionLog>[
+  /// Places an order in ONE Firestore transaction:
+  ///  1. re-checks every item is still Available with enough stock,
+  ///  2. reduces stock (auto-marks the item Sold when it reaches 0),
+  ///  3. assigns today's queue number,
+  ///  4. saves the order with its checkout DFA trace.
+  /// Throws an [Exception] with a readable message if an item is Sold.
+  static Future<AppOrder> placeOrder({
+    required Cart cart,
+    required String customer,
+    required String course,
+    required String paymentMethod,
+    String referenceNumber = '',
+    List<StatusTransitionLog> checkoutLogs = const [],
+  }) async {
+    final uid = _auth.currentUser?.uid ?? '';
+    final actor = _actorLabel();
+    final now = DateTime.now();
+    final nowIso = now.toIso8601String();
+    final orderId = now.millisecondsSinceEpoch.toString().substring(5);
+    final orderRef = _db.collection('orders').doc(orderId);
+    final counterRef = _db.collection('counters').doc('queue_${_todayKey(now)}');
+
+    final isEWallet = PaymentMethod.isEWallet(paymentMethod);
+    final paymentStatus =
+    isEWallet ? PaymentStatus.awaitingConfirmation : PaymentStatus.unpaid;
+
+    final orderItems = cart.items
+        .map((i) => OrderItem(
+      name: i.name,
+      quantity: i.quantity,
+      unitPrice: i.unitPrice,
+      sku: i.sku,
+    ))
+        .toList();
+    final total = cart.total;
+
+    return _db.runTransaction<AppOrder>((tx) async {
+      // ---- READS (must all happen before any write) ----
+      final productSnaps = <String, DocumentSnapshot<Map<String, dynamic>>>{};
+      for (final item in cart.items) {
+        productSnaps[item.sku] =
+        await tx.get(_db.collection('products').doc(item.sku));
+      }
+      final counterSnap = await tx.get(counterRef);
+
+      // ---- VALIDATE availability ----
+      final sold = <String>[];
+      for (final item in cart.items) {
+        final snap = productSnaps[item.sku]!;
+        if (!snap.exists) {
+          sold.add(item.name);
+          continue;
+        }
+        final product = Product.fromMap(snap.data()!);
+        if (!product.canOrder || product.stock < item.quantity) {
+          sold.add(item.name);
+        }
+      }
+      if (sold.isNotEmpty) {
+        throw Exception('Sold / out of stock: ${sold.join(", ")}');
+      }
+
+      // ---- WRITES ----
+      for (final item in cart.items) {
+        final product = Product.fromMap(productSnaps[item.sku]!.data()!);
+        final newStock = product.stock - item.quantity;
+        tx.update(_db.collection('products').doc(item.sku), {
+          'stock': newStock,
+          if (newStock <= 0) 'isAvailable': false,
+        });
+      }
+
+      final lastQueue = counterSnap.exists
+          ? ((counterSnap.data()?['last'] ?? 0) as num).toInt()
+          : 0;
+      final queueNumber = lastQueue + 1;
+      tx.set(counterRef, {'last': queueNumber, 'date': _todayKey(now)});
+
+      final logs = <StatusTransitionLog>[
+        ...checkoutLogs,
         StatusTransitionLog(
           machine: 'order',
           from: '-',
           to: OrderStatus.orderPlaced,
           action: 'place_order',
           by: actor,
-          timestamp: now,
+          timestamp: nowIso,
           accepted: true,
-          message: 'Order created in state ${OrderStatus.orderPlaced}.',
+          message: 'Order created in state ${OrderStatus.orderPlaced}. '
+              'Queue number $queueNumber.',
         ),
         StatusTransitionLog(
           machine: 'payment',
           from: '-',
-          to: order.paymentStatus,
+          to: paymentStatus,
           action: 'set_initial_payment',
           by: actor,
-          timestamp: now,
+          timestamp: nowIso,
           accepted: true,
-          message:
-          'Initial payment status set to ${order.paymentStatus} via ${order.paymentMethod}.',
+          message: isEWallet
+              ? 'Paid via $paymentMethod, ref no. $referenceNumber — waiting for seller to verify.'
+              : 'Cash — pay the seller upon pickup.',
         ),
       ];
 
-      final payload = order.toMap();
-      payload['userId'] = uid ?? order.userId;
-      payload['transitionLog'] = seedLogs.map((e) => e.toMap()).toList();
+      final order = AppOrder(
+        id: orderId,
+        userId: uid,
+        items: orderItems.map((e) => '${e.name} x${e.quantity}').join(', '),
+        itemsList: orderItems,
+        total: '₱${total.toStringAsFixed(2)}',
+        totalAmount: total,
+        date: '${now.month}/${now.day}/${now.year}',
+        customer: customer,
+        course: course,
+        paymentMethod: paymentMethod,
+        paymentStatus: paymentStatus,
+        referenceNumber: isEWallet ? referenceNumber : '',
+        queueNumber: queueNumber,
+        orderStatus: OrderStatus.orderPlaced,
+        createdAt: now,
+        transitionLog: logs,
+      );
 
-      await _db.collection('orders').doc(order.id).set(payload);
-      print("Order successfully placed in Firestore!");
-    } catch (e) {
-      print("Error placing order: $e");
-      rethrow;
+      tx.set(orderRef, order.toMap());
+      return order;
+    });
+  }
+
+  /// Puts stock back when an order is cancelled.
+  static Future<void> _restoreStock(AppOrder order) async {
+    for (final item in order.itemsList) {
+      if (item.sku.isEmpty) continue;
+      try {
+        await _db.collection('products').doc(item.sku).update({
+          'stock': FieldValue.increment(item.quantity),
+          'isAvailable': true,
+        });
+      } catch (e) {
+        print("Could not restore stock for ${item.sku}: $e");
+      }
     }
   }
 
@@ -361,6 +483,10 @@ class DatabaseService {
         'status': nextStatus,
         'transitionLog': FieldValue.arrayUnion([log.toMap()]),
       });
+
+      if (nextStatus == OrderStatus.cancelled) {
+        await _restoreStock(order);
+      }
       return null;
     } catch (e) {
       print("Error updating order status: $e");

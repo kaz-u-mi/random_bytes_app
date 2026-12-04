@@ -6,6 +6,7 @@ import 'package:random_bytes_app/automata/payment_status_dfa.dart';
 import 'package:random_bytes_app/models/models.dart';
 import 'package:random_bytes_app/screens/order_details_screen.dart';
 import 'package:random_bytes_app/screens/order_status_widgets.dart';
+import 'package:random_bytes_app/screens/reports_tab.dart';
 import 'package:random_bytes_app/services/database_service.dart';
 
 class AdminPage extends StatefulWidget {
@@ -22,7 +23,7 @@ class _AdminPageState extends State<AdminPage> with TickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 2, vsync: this);
+    _tabController = TabController(length: 3, vsync: this);
   }
 
   @override
@@ -55,7 +56,7 @@ class _AdminPageState extends State<AdminPage> with TickerProviderStateMixin {
             mainAxisSize: MainAxisSize.min,
             children: [
               _formField('Cookie Name', nameCtrl),
-              _formField('SKU (Unique ID)', skuCtrl),
+              _formField('SKU (Unique ID)', skuCtrl, enabled: product == null),
               _formField('Category (e.g. Cookies)', catCtrl),
               _formField('Price (₱)', basePriceCtrl, isNumber: true),
               _formField('Stock', stockCtrl, isNumber: true),
@@ -75,17 +76,27 @@ class _AdminPageState extends State<AdminPage> with TickerProviderStateMixin {
               shape: const StadiumBorder(),
             ),
             onPressed: () async {
+              if (nameCtrl.text.trim().isEmpty || skuCtrl.text.trim().isEmpty) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Name and SKU are required.')),
+                );
+                return;
+              }
+              final stock = int.tryParse(stockCtrl.text) ?? 0;
               final newProduct = Product(
-                name: nameCtrl.text,
-                sku: skuCtrl.text,
+                name: nameCtrl.text.trim(),
+                sku: skuCtrl.text.trim(),
                 category: catCtrl.text,
                 basePrice: double.tryParse(basePriceCtrl.text) ?? 0.0,
                 discountedPrice: double.tryParse(basePriceCtrl.text) ?? 0.0,
-                stock: int.tryParse(stockCtrl.text) ?? 0,
+                stock: stock,
                 description: descCtrl.text,
                 supplier: 'Random Bytes Internal',
                 dateAdded: DateTime.now().toString().split(' ')[0],
                 imageUrl: urlCtrl.text,
+                // New items start Available; edits keep the seller's choice.
+                // An item with 0 stock is always Sold.
+                isAvailable: stock > 0 && (product?.isAvailable ?? true),
               );
 
               if (product == null) {
@@ -106,11 +117,13 @@ class _AdminPageState extends State<AdminPage> with TickerProviderStateMixin {
       String label,
       TextEditingController ctrl, {
         bool isNumber = false,
+        bool enabled = true,
       }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: TextField(
         controller: ctrl,
+        enabled: enabled,
         keyboardType: isNumber ? TextInputType.number : TextInputType.text,
         style: GoogleFonts.poppins(fontSize: 14),
         decoration: InputDecoration(
@@ -200,7 +213,11 @@ class _AdminPageState extends State<AdminPage> with TickerProviderStateMixin {
           IconButton(
             tooltip: 'Log out',
             icon: const Icon(Icons.logout, color: Colors.white),
-            onPressed: () => Navigator.pushReplacementNamed(context, '/login'),
+            onPressed: () async {
+              await DatabaseService.logout();
+              if (!context.mounted) return;
+              Navigator.pushReplacementNamed(context, '/login');
+            },
           ),
         ],
         bottom: TabBar(
@@ -217,6 +234,7 @@ class _AdminPageState extends State<AdminPage> with TickerProviderStateMixin {
           tabs: const [
             Tab(icon: Icon(Icons.shopping_bag), text: 'ORDERS'),
             Tab(icon: Icon(Icons.inventory_2), text: 'INVENTORY'),
+            Tab(icon: Icon(Icons.bar_chart), text: 'REPORTS'),
           ],
         ),
       ),
@@ -225,6 +243,7 @@ class _AdminPageState extends State<AdminPage> with TickerProviderStateMixin {
         children: [
           _buildOrdersTab(),
           _buildInventoryTab(),
+          const ReportsTab(),
         ],
       ),
       floatingActionButton: ListenableBuilder(
@@ -319,12 +338,20 @@ class _AdminPageState extends State<AdminPage> with TickerProviderStateMixin {
                                   ),
                                   const SizedBox(height: 2),
                                   Text(
-                                    'Order #${order.id}',
+                                    '${order.queueLabel}  •  Order #${order.id}  •  ${order.date}',
                                     style: GoogleFonts.poppins(
                                       fontSize: 12,
                                       color: Colors.black45,
                                     ),
                                   ),
+                                  if (order.course.isNotEmpty)
+                                    Text(
+                                      order.course,
+                                      style: GoogleFonts.poppins(
+                                        fontSize: 12,
+                                        color: Colors.black45,
+                                      ),
+                                    ),
                                 ],
                               ),
                             ),
@@ -376,9 +403,35 @@ class _AdminPageState extends State<AdminPage> with TickerProviderStateMixin {
                             ),
                           ],
                         ),
+                        if (order.referenceNumber.isNotEmpty) ...[
+                          const SizedBox(height: 10),
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: Colors.orange.withValues(alpha: 0.08),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: Colors.orange.withValues(alpha: 0.4),
+                              ),
+                            ),
+                            child: SelectableText(
+                              '${order.paymentMethod} Ref No.: ${order.referenceNumber}'
+                                  '${order.paymentStatus == PaymentStatus.awaitingConfirmation ? '  — check your ${order.paymentMethod} app, then mark Paid' : ''}',
+                              style: GoogleFonts.poppins(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
                         if (paymentNext.isNotEmpty) ...[
                           const SizedBox(height: 14),
-                          _sectionLabel('Payment Status'),
+                          _sectionLabel(
+                            order.paymentMethod == PaymentMethod.cash
+                                ? 'Record Cash Payment'
+                                : 'Verify E-wallet Payment',
+                          ),
                           const SizedBox(height: 8),
                           Wrap(
                             spacing: 8,
@@ -614,7 +667,8 @@ class _AdminPageState extends State<AdminPage> with TickerProviderStateMixin {
                       style: GoogleFonts.poppins(fontWeight: FontWeight.w600),
                     ),
                     subtitle: Text(
-                      'SKU: ${product.sku} • Stock: ${product.stock}',
+                      'SKU: ${product.sku} • Stock: ${product.stock} • '
+                          '₱${product.price.toStringAsFixed(2)} • ${product.availabilityLabel}',
                       style: GoogleFonts.poppins(
                         fontSize: 12,
                         color: Colors.black54,
@@ -623,6 +677,33 @@ class _AdminPageState extends State<AdminPage> with TickerProviderStateMixin {
                     trailing: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
+                        Text(
+                          product.isAvailable ? 'Available' : 'Sold',
+                          style: GoogleFonts.poppins(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: product.isAvailable
+                                ? Colors.green
+                                : Colors.redAccent,
+                          ),
+                        ),
+                        Switch(
+                          value: product.isAvailable,
+                          activeThumbColor: Colors.green,
+                          onChanged: (value) async {
+                            if (value && product.stock <= 0) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                      'Add stock first (Edit) before marking Available.'),
+                                ),
+                              );
+                              return;
+                            }
+                            await DatabaseService.setProductAvailability(
+                                product.sku, value);
+                          },
+                        ),
                         IconButton(
                           tooltip: 'Edit cookie',
                           icon: const Icon(Icons.edit, color: Colors.blue),
@@ -632,7 +713,27 @@ class _AdminPageState extends State<AdminPage> with TickerProviderStateMixin {
                           tooltip: 'Delete cookie',
                           icon: const Icon(Icons.delete, color: Colors.redAccent),
                           onPressed: () async {
-                            await DatabaseService.deleteProduct(product.sku);
+                            final ok = await showDialog<bool>(
+                              context: context,
+                              builder: (ctx) => AlertDialog(
+                                title: const Text('Delete item?'),
+                                content: Text('Remove "${product.name}" from the menu?'),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () => Navigator.pop(ctx, false),
+                                    child: const Text('Cancel'),
+                                  ),
+                                  TextButton(
+                                    onPressed: () => Navigator.pop(ctx, true),
+                                    child: const Text('Delete',
+                                        style: TextStyle(color: Colors.redAccent)),
+                                  ),
+                                ],
+                              ),
+                            );
+                            if (ok == true) {
+                              await DatabaseService.deleteProduct(product.sku);
+                            }
                           },
                         ),
                       ],

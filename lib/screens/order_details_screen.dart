@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:random_bytes_app/models/models.dart';
 import 'package:random_bytes_app/screens/order_status_widgets.dart';
+import 'package:random_bytes_app/screens/order_ticket_screen.dart';
 import 'package:random_bytes_app/services/database_service.dart';
 
 class OrderDetailsScreen extends StatelessWidget {
@@ -83,7 +84,7 @@ class OrderDetailsScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    'Placed on ${order.date}',
+                    'Queue ${order.queueLabel}  •  Placed on ${order.date}',
                     style: GoogleFonts.poppins(
                       fontSize: 12,
                       color: Colors.black45,
@@ -107,6 +108,32 @@ class OrderDetailsScreen extends StatelessWidget {
                         color: kPrimaryPurple,
                       ),
                     ],
+                  ),
+                  const SizedBox(height: 16),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 48,
+                    child: ElevatedButton.icon(
+                      onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => OrderTicketScreen(order: order),
+                        ),
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: kPrimaryPurple,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                      ),
+                      icon: const Icon(Icons.confirmation_number_outlined),
+                      label: Text(
+                        'View Order Ticket & Receipt',
+                        style: GoogleFonts.poppins(fontWeight: FontWeight.w600),
+                      ),
+                    ),
                   ),
                   const SizedBox(height: 24),
                   OrderStatusTracker(currentStatus: order.orderStatus),
@@ -160,6 +187,7 @@ class OrderDetailsScreen extends StatelessWidget {
                   _detailRow('Customer', order.customer),
                   _detailRow('Course', order.course),
                   _detailRow('Payment Method', order.paymentMethod),
+                  _detailRow('Reference No.', order.referenceNumber),
                   _detailRow('Payment Status', order.paymentStatus),
                   _detailRow('Order Status', order.orderStatus),
                   const SizedBox(height: 24),

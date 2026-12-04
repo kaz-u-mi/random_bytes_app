@@ -150,6 +150,17 @@ class TransitionTimeline extends StatelessWidget {
 
   const TransitionTimeline({super.key, required this.logs});
 
+  static String _machineLabel(String machine) {
+    switch (machine) {
+      case 'checkout':
+        return 'Checkout';
+      case 'payment':
+        return 'Payment';
+      default:
+        return 'Order';
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     if (logs.isEmpty) {
@@ -170,7 +181,7 @@ class TransitionTimeline extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         Text(
-          'Recent status updates for this order.',
+          'Every DFA transition for this order (checkout, payment, order status).',
           style: GoogleFonts.poppins(fontSize: 11, color: Colors.black45),
         ),
         const SizedBox(height: 12),
@@ -199,7 +210,7 @@ class TransitionTimeline extends StatelessWidget {
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(
-                        '${log.from} → ${log.to}',
+                        '${_machineLabel(log.machine)}: ${log.from} → ${log.to}',
                         style: GoogleFonts.poppins(
                           fontWeight: FontWeight.w600,
                           fontSize: 13,

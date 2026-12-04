@@ -9,14 +9,7 @@ import 'package:random_bytes_app/screens/order_status_widgets.dart';
 import 'package:random_bytes_app/services/database_service.dart';
 
 class ProfileScreen extends StatefulWidget {
-  final List<Map<String, String>> cart;
-  final List<AppOrder> completedOrders;
-
-  const ProfileScreen({
-    super.key,
-    required this.cart,
-    this.completedOrders = const [],
-  });
+  const ProfileScreen({super.key});
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
@@ -73,7 +66,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               children: [
                 Padding(
                   padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                  const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
                   child: Row(
                     children: [
                       IconButton(
@@ -136,9 +129,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   width: 140,
                   height: 140,
                   decoration:
-                      BoxDecoration(color: softPink, shape: BoxShape.circle),
+                  BoxDecoration(color: softPink, shape: BoxShape.circle),
                   child:
-                      const Icon(Icons.person, size: 80, color: Colors.white),
+                  const Icon(Icons.person, size: 80, color: Colors.white),
                 ),
                 Positioned(
                   bottom: 0,
@@ -276,7 +269,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           runSpacing: 6,
                           children: [
                             Text(
-                              'Order #${order.id} | ${order.date}',
+                              '${order.queueLabel} | Order #${order.id} | ${order.date}',
                               style: GoogleFonts.poppins(fontSize: 11),
                             ),
                             StatusBadge(
